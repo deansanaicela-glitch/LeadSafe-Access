@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>LeadSafe Access</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      padding: 20px;
+      max-width: 900px;
+      margin: auto;
+      background-color: #d0e7ff;
+      color: #1a1a1a;
+    }
+    h1 { text-align: center; font-size: 2.5em; color: #003366; }
+    h2 { margin-top: 20px; color: #004080; }
+    button {
+      margin: 5px; padding: 10px 15px;
+      background-color: #004080; color: white;
+      border: none; border-radius: 6px;
+      cursor: pointer; font-size: 1em;
+    }
+    input, textarea, label {
+      display: block; margin: 10px 0;
+      font-size: 1em; width: 100%;
+    }
+    .card {
+      background: white; margin: 10px 0; padding: 15px;
+      border-radius: 10px;
+      box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+    }
+    .card img {
+      max-width: 100%; height: auto;
+      border-radius: 8px; margin-top: 10px;
+    }
+    .gallery img {
+      max-height: 120px; margin: 5px;
+      border-radius: 5px; cursor: pointer;
+    }
+    .clickable {
+      color: #003366; cursor: pointer;
+      font-weight: bold; text-decoration: underline;
+    }
+    #modal {
+      position: fixed; top: 0; left: 0;
+      width: 100vw; height: 100vh;
+      background: rgba(0, 0, 0, 0.7);
+      display: none; justify-content: center; align-items: center;
+    }
+    #modalContent {
+      background: white; padding: 20px;
+      border-radius: 10px; max-width: 600px; width: 90%;
+      text-align: center;
+    }
+    #modalImage {
+      width: 100%; max-height: 400px;
+      object-fit: contain;
+      border-radius: 8px;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>LeadInspection.com</h1>
+  <div style="text-align: center;">
+    <button onclick="showRole('tenant')">Tenant</button>
+    <button onclick="showRole('landlord')">Landlord</button>
+    <button onclick="showRole('inspector')">Inspector</button>
+  </div>
+
+  <div id="content"></div>
+
+  <!-- Modal -->
+  <div id="modal">
+    <div id="modalContent">
+      <h2 id="modalTitle"></h2>
+      <p><strong>Price:</strong> $<span id="modalPrice"></span></p>
+      <p><strong>Description:</strong></p>
+      <p id="modalDesc"></p>
+      <div>
+        <button onclick="prevImage()">⏪ Prev</button>
+        <button onclick="nextImage()">Next ⏩</button>
+      </div>
+      <img id="modalImage" src="" />
+      <br><br>
+      <button onclick="closeModal()">Close</button>
+    </div>
+  </div>
+
+  <script>
+    let houses = [];
+    let currentRole = null;
+    let currentModalIndex = 0;
+    let currentImageIndex = 0;
+
+    function showRole(role) {
+      currentRole = role;
+      const content = document.getElementById("content");
+      content.innerHTML = "";
+
+      if (role === "tenant") {
+        content.innerHTML = "<h2>Lead-Free Homes</h2>";
+        houses.filter(h => h.leadFree).forEach((h, i) => {
+          content.innerHTML += renderCard(h, i);
+        });
+      }
+
+      if (role === "landlord") {
+        content.innerHTML = `
+          <h2>Upload a Home</h2>
+          <label>Address: <input id="addressInput" /></label>
+          <label>Price: <input id="priceInput" type="number" /></label>
+          <label>Description: <textarea id="descInput"></textarea></label>
+          <label>Photos: <input type="file" id="photoInput" multiple accept="image/*" /></label>
+          <button onclick="uploadHome()">Upload</button>
+          <h2 style="margin-top:30px;">Your Listings</h2>
+        `;
+        houses.forEach((h, i) => {
+          content.innerHTML += renderCard(h, i);
+        });
+      }
+
+      if (role === "inspector") {
+        content.innerHTML = "<h2>Homes Needing Inspection</h2>";
+        houses.filter(h => !h.inspected).forEach((h, i) => {
+          content.innerHTML += renderCard(h, i);
+        });
+      }
+    }
+
+    function renderCard(h, index) {
+      let html = `<div class="card">
+        <div class="clickable" onclick="openModal(${index})">${h.address}</div>
+        <p><strong>Price:</strong> $${h.price}</p>
+        <p>${h.description}</p>`;
+
+      if (h.images.length > 0) {
+        html += `<div class="gallery">`;
+        h.images.forEach(img => {
+          html += `<img src="${img}" onclick="openModal(${index})" />`;
+        });
+        html += `</div>`;
+      }
+
+      if (currentRole === "landlord") {
+        html += `<button style="background:#b30000;margin-top:10px;" onclick="removeListing(${index})">Remove</button>`;
+      }
+
+      if (currentRole === "inspector" && !h.leadFree) {
+        html += `<button style="background:#006600;margin-top:10px;" onclick="approveListing(${index})">Approve (Lead-Free)</button>`;
+      }
+
+      html += `</div>`;
+      return html;
+    }
+
+    function uploadHome() {
+      const address = document.getElementById("addressInput").value.trim();
+      const price = document.getElementById("priceInput").value.trim();
+      const description = document.getElementById("descInput").value.trim();
+      const files = document.getElementById("photoInput").files;
+
+      if (!address || !price || !description) {
+        alert("Please fill out all fields.");
+        return;
+      }
+
+      const images = [];
+      const promises = [];
+
+      for (let file of files) {
+        const reader = new FileReader();
+        const promise = new Promise(resolve => {
+          reader.onload = e => {
+            images.push(e.target.result);
+            resolve();
+          };
+        });
+        reader.readAsDataURL(file);
+        promises.push(promise);
+      }
+
+      Promise.all(promises).then(() => {
+        houses.push({
+          address, price, description,
+          images, leadFree: false, inspected: false
+        });
+        alert("House uploaded!");
+        showRole("landlord");
+      });
+    }
+
+    function removeListing(index) {
+      if (confirm("Remove this listing?")) {
+        houses.splice(index, 1);
+        showRole("landlord");
+      }
+    }
+
+    function approveListing(index) {
+      houses[index].leadFree = true;
+      houses[index].inspected = true;
+      alert("House approved as lead-free!");
+      showRole("inspector");
+    }
+
+    function openModal(index) {
+      currentModalIndex = index;
+      currentImageIndex = 0;
+      const h = houses[index];
+      document.getElementById("modalTitle").textContent = h.address;
+      document.getElementById("modalPrice").textContent = h.price;
+      document.getElementById("modalDesc").textContent = h.description;
+      updateModalImage();
+      document.getElementById("modal").style.display = "flex";
+    }
+
+    function updateModalImage() {
+      const h = houses[currentModalIndex];
+      if (h.images.length > 0) {
+        document.getElementById("modalImage").src = h.images[currentImageIndex];
+      } else {
+        document.getElementById("modalImage").src = "";
+      }
+    }
+
+    function nextImage() {
+      const h = houses[currentModalIndex];
+      if (h.images.length > 0) {
+        currentImageIndex = (currentImageIndex + 1) % h.images.length;
+        updateModalImage();
+      }
+    }
+
+    function prevImage() {
+      const h = houses[currentModalIndex];
+      if (h.images.length > 0) {
+        currentImageIndex = (currentImageIndex - 1 + h.images.length) % h.images.length;
+        updateModalImage();
+      }
+    }
+
+    function closeModal() {
+      document.getElementById("modal").style.display = "none";
+    }
+  </script>
+</body>
+</html>
